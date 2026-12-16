@@ -1,69 +1,302 @@
-import Image from "next/image";
+"use client";
+
+import { FormEvent, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+
+function getYoutubeVideoId(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.hostname === "youtu.be") {
+      return url.pathname.slice(1).split("/")[0] || null;
+    }
+
+    if (url.hostname.endsWith("youtube.com")) {
+      if (url.pathname === "/watch") return url.searchParams.get("v");
+      const match = url.pathname.match(/^\/(?:embed|shorts)\/([^/]+)/);
+      return match?.[1] ?? null;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
 
 export default function Home() {
+  const [query, setQuery] = useState("");
+  const [videoId, setVideoId] = useState<string | null>(null);
+  const [searchMessage, setSearchMessage] = useState("");
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [micMessage, setMicMessage] = useState("");
+  const [micLevel, setMicLevel] = useState(0);
+  const videoRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!stream) return;
+
+    const audioContext = new AudioContext();
+    const analyser = audioContext.createAnalyser();
+    analyser.fftSize = 256;
+    const source = audioContext.createMediaStreamSource(stream);
+    source.connect(analyser);
+    const samples = new Uint8Array(analyser.frequencyBinCount);
+    let frameId = 0;
+
+    const updateLevel = () => {
+      analyser.getByteTimeDomainData(samples);
+      const volume =
+        samples.reduce((sum, sample) => sum + (sample - 128) ** 2, 0) /
+        samples.length;
+      setMicLevel(Math.min(100, Math.round(Math.sqrt(volume) * 2.2)));
+      frameId = requestAnimationFrame(updateLevel);
+    };
+
+    updateLevel();
+
+    return () => {
+      cancelAnimationFrame(frameId);
+      source.disconnect();
+      analyser.disconnect();
+      void audioContext.close();
+    };
+  }, [stream]);
+
+  useEffect(
+    () => () => {
+      stream?.getTracks().forEach((track) => track.stop());
+    },
+    [stream],
+  );
+
+  function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedQuery = query.trim();
+    if (!trimmedQuery) return;
+
+    const matchedVideoId = getYoutubeVideoId(trimmedQuery);
+    setVideoId(matchedVideoId);
+
+    if (matchedVideoId) {
+      setSearchMessage("Vidéo prête. Autorisez le micro pour commencer.");
+      requestAnimationFrame(() =>
+        videoRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      );
+      return;
+    }
+
+    const searchUrl = new URL("https://www.youtube.com/results");
+    searchUrl.searchParams.set("search_query", `${trimmedQuery} karaoke`);
+    window.open(searchUrl.toString(), "_blank", "noopener,noreferrer");
+    setSearchMessage(
+      "Choisissez une vidéo sur YouTube, puis collez son lien ici pour l’intégrer.",
+    );
+  }
+
+  async function toggleMicrophone() {
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+      setStream(null);
+      setMicLevel(0);
+      setMicMessage("");
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicMessage("L’accès au micro nécessite un navigateur compatible et HTTPS.");
+      return;
+    }
+
+    try {
+      const microphoneStream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+      });
+      setStream(microphoneStream);
+      setMicMessage("Micro actif — le signal est capté localement.");
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "NotAllowedError") {
+        setMicMessage("Accès au micro refusé. Autorisez-le dans les réglages du navigateur.");
+        return;
+      }
+
+      setMicMessage("Impossible d’accéder au micro. Vérifiez qu’il est connecté.");
+    }
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <main className="app-shell">
+      <header className="topbar">
+        <Link className="wordmark" href="/" aria-label="Autune, accueil">
+          <span className="wordmark-icon" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+          </span>
+          autune
+        </Link>
+        <span className="topbar-note">LE KARAOKÉ À VOTRE TONALITÉ</span>
+      </header>
+
+      <section className="hero" aria-labelledby="page-title">
+        <div className="hero-content">
+          <div className="eyebrow">
+            <span className="eyebrow-dot" />
+            CHANTEZ DANS VOTRE TON
+          </div>
+          <h1 id="page-title">
+            Votre voix.
+            <br />
+            <span>Votre tonalité.</span>
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="intro">
+            Trouvez votre karaoké, on s’occupe de l’accorder à votre voix.
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+
+          <form className="search-form" onSubmit={handleSearch}>
+            <svg
+              aria-hidden="true"
+              className="search-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+            >
+              <circle cx="10.8" cy="10.8" r="6.8" />
+              <path d="m16 16 4.2 4.2" />
+            </svg>
+            <input
+              aria-label="Rechercher un morceau de karaoké sur YouTube"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Un titre, un artiste ou un lien YouTube…"
+              type="search"
+              value={query}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            <button type="submit" disabled={!query.trim()}>
+              Rechercher
+              <span aria-hidden="true">↗</span>
+            </button>
+          </form>
+
+          <div className="search-hint">
+            <span>Essayez</span>
+            <button
+              className="example-query"
+              onClick={() => setQuery("Adele Someone Like You")}
+              type="button"
+            >
+              Adele — Someone Like You
+            </button>
+            <span className="hint-divider">·</span>
+            <span>ou collez un lien YouTube</span>
+          </div>
+
+          {searchMessage && (
+            <p className="search-message" role="status">
+              {searchMessage}
+            </p>
+          )}
         </div>
-      </main>
-    </div>
+
+        <div className="service-note">
+          <span className="service-icon" aria-hidden="true">
+            ♪
+          </span>
+          <span>
+            <strong>Le bon ton, sans effort.</strong>
+            <small>Recherche YouTube · tonalité · voix en direct</small>
+          </span>
+        </div>
+      </section>
+
+      {videoId && (
+        <section className="studio" ref={videoRef} aria-label="Studio karaoké">
+          <div className="studio-heading">
+            <div>
+              <p className="section-kicker">VOTRE SESSION</p>
+              <h2>Prêt·e à chanter ?</h2>
+            </div>
+            <a
+              className="youtube-link"
+              href={`https://www.youtube.com/watch?v=${videoId}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Ouvrir sur YouTube <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+
+          <div className="studio-grid">
+            <div className="video-frame">
+              <iframe
+                title="Vidéo karaoké YouTube"
+                src={`https://www.youtube-nocookie.com/embed/${videoId}`}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allowFullScreen
+              />
+            </div>
+
+            <aside className="voice-panel">
+              <div className="panel-label">VOTRE VOIX</div>
+              <div className="pitch-card">
+                <div className="pitch-orbit" aria-hidden="true">
+                  <span>♪</span>
+                </div>
+                <div>
+                  <span className="muted-label">TONALITÉ DU MORCEAU</span>
+                  <strong className="pitch-value">À détecter</strong>
+                  <span className="integration-label">GetSongBPM · API à connecter</span>
+                </div>
+              </div>
+
+              <button
+                className={`mic-button${stream ? " is-active" : ""}`}
+                onClick={toggleMicrophone}
+                type="button"
+              >
+                <span className="mic-button-icon" aria-hidden="true">
+                  {stream ? "■" : "●"}
+                </span>
+                {stream ? "Arrêter le micro" : "Activer mon micro"}
+              </button>
+
+              {micMessage && (
+                <p className="mic-message" role="status">
+                  {micMessage}
+                </p>
+              )}
+
+              <div className="level-meter" aria-label={`Niveau du micro : ${micLevel} %`}>
+                {Array.from({ length: 20 }, (_, index) => (
+                  <span
+                    className={index < Math.round(micLevel / 5) ? "lit" : ""}
+                    key={index}
+                  />
+                ))}
+              </div>
+              <div className="correction-status">
+                <span className="status-dot" />
+                <span>Correction vocale</span>
+                <span className="status-soon">API à connecter</span>
+              </div>
+              <p className="integration-footnote">
+                Le micro est capté sur cet appareil. GetSongBPM et les services de
+                correction seront branchés dans une prochaine étape.
+              </p>
+            </aside>
+          </div>
+        </section>
+      )}
+
+      <footer className="footer">
+        <span>FAIT POUR CHANTER, PAS POUR FORCER.</span>
+        <span>Prototype · Le micro reste sur votre appareil</span>
+        <span>
+          Données de tonalité fournies par{" "}
+          <a href="https://getsongbpm.com/" target="_blank" rel="noreferrer">
+            GetSongBPM
+          </a>
+        </span>
+      </footer>
+    </main>
   );
 }
