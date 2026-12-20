@@ -69,8 +69,12 @@ type AccessTokenResponse = {
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
 
-function jsonError(status: number, error: string) {
-  return NextResponse.json({ error }, { status });
+function jsonError(
+  status: number,
+  error: string,
+  manualSearchAllowed = false,
+) {
+  return NextResponse.json({ error, manualSearchAllowed }, { status });
 }
 
 function normalizedWords(value: string) {
@@ -147,7 +151,9 @@ async function soundchartsFetch<T>(path: string, token: string): Promise<T> {
 }
 
 export async function GET(request: Request) {
-  const videoId = new URL(request.url).searchParams.get("videoId");
+  const searchParams = new URL(request.url).searchParams;
+  const videoId = searchParams.get("videoId");
+  const titleOverride = searchParams.get("title")?.trim().slice(0, 200);
   if (!videoId || !/^[\w-]{11}$/.test(videoId)) {
     return jsonError(400, "Lien YouTube invalide.");
   }
@@ -171,29 +177,34 @@ export async function GET(request: Request) {
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
-    if (!videoResponse.ok) {
-      return jsonError(422, "Impossible de lire le titre de cette vidéo YouTube.");
+    let video: VideoMetadata | null = null;
+    if (videoResponse.ok) {
+      video = (await videoResponse.json()) as VideoMetadata;
+    }
+    const videoTitle = titleOverride || video?.title;
+    if (!videoTitle) {
+      return jsonError(
+        422,
+        "YouTube ne fournit pas le titre de cette vidéo. Saisissez le titre et l’artiste ; si la lecture intégrée est bloquée, choisissez une autre vidéo.",
+        true,
+      );
     }
 
-    const video = (await videoResponse.json()) as VideoMetadata;
-    if (!video.title) {
-      return jsonError(422, "Cette vidéo ne fournit pas de titre lisible.");
-    }
-
-    const searchPath = `/api/v2/song/search/${encodeURIComponent(video.title)}?limit=10`;
+    const searchPath = `/api/v2/song/search/${encodeURIComponent(videoTitle)}?limit=10`;
     const search = await soundchartsFetch<SongSearchResponse>(searchPath, token);
     const candidates = (search.items ?? [])
       .filter((song): song is { uuid: string; name?: string; creditName?: string } =>
         Boolean(song.uuid),
       )
-      .map((song) => ({ ...song, score: similarity(video.title, song) }))
+      .map((song) => ({ ...song, score: similarity(videoTitle, song) }))
       .sort((left, right) => right.score - left.score)
       .slice(0, 3);
 
     if (!candidates.length || candidates[0].score < 0.55) {
       return jsonError(
         404,
-        `Aucun morceau Soundcharts assez proche du titre « ${video.title} » n’a été trouvé.`,
+        `Aucun morceau Soundcharts assez proche du titre « ${videoTitle} » n’a été trouvé.`,
+        true,
       );
     }
 
@@ -218,15 +229,15 @@ export async function GET(request: Request) {
     if (!match?.song?.audio) {
       return jsonError(
         404,
-        `Le morceau « ${video.title} » a été trouvé, mais Soundcharts ne fournit pas sa tonalité.`,
+        `Le morceau « ${videoTitle} » a été trouvé, mais Soundcharts ne fournit pas sa tonalité.`,
       );
     }
 
     const { key, mode } = match.song.audio;
     return NextResponse.json({
-      videoTitle: video.title,
-      videoAuthor: video.author_name,
-      songTitle: match.song.name ?? match.candidate.name ?? video.title,
+      videoTitle,
+      videoAuthor: video?.author_name ?? "",
+      songTitle: match.song.name ?? match.candidate.name ?? videoTitle,
       artist:
         match.song.artists?.map((artist) => artist.name).filter(Boolean).join(", ") ||
         match.song.creditName ||

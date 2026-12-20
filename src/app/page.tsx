@@ -41,6 +41,8 @@ export default function Home() {
   const [songKey, setSongKey] = useState<SongKeyData | null>(null);
   const [keyLoading, setKeyLoading] = useState(false);
   const [keyError, setKeyError] = useState("");
+  const [manualTitle, setManualTitle] = useState("");
+  const [manualSearchAllowed, setManualSearchAllowed] = useState(false);
   const videoRef = useRef<HTMLDivElement>(null);
   const keyLookupController = useRef<AbortController | null>(null);
 
@@ -86,33 +88,41 @@ export default function Home() {
     [],
   );
 
-  async function lookupSongKey(id: string) {
+  async function lookupSongKey(id: string, title?: string) {
     keyLookupController.current?.abort();
     const controller = new AbortController();
     keyLookupController.current = controller;
     setSongKey(null);
     setKeyError("");
+    setManualSearchAllowed(false);
     setKeyLoading(true);
 
     try {
+      const params = new URLSearchParams({ videoId: id });
+      if (title?.trim()) params.set("title", title.trim());
       const response = await fetch(
-        `/api/soundcharts/key?videoId=${encodeURIComponent(id)}`,
+        `/api/soundcharts/key?${params}`,
         { signal: controller.signal },
       );
       const data = (await response.json()) as
         | SongKeyData
-        | { error?: string };
+        | { error?: string; manualSearchAllowed?: boolean };
       if (!response.ok) {
-        throw new Error(
+        setKeyError(
           "error" in data && data.error
             ? data.error
             : "Impossible de détecter la tonalité.",
         );
+        setManualSearchAllowed(
+          "manualSearchAllowed" in data && data.manualSearchAllowed === true,
+        );
+        return;
       }
 
       setSongKey(data as SongKeyData);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
+      setManualSearchAllowed(false);
       setKeyError(
         error instanceof Error
           ? error.message
@@ -123,6 +133,12 @@ export default function Home() {
         setKeyLoading(false);
       }
     }
+  }
+
+  function handleManualSongSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!videoId || !manualTitle.trim()) return;
+    void lookupSongKey(videoId, manualTitle);
   }
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
@@ -145,6 +161,7 @@ export default function Home() {
     keyLookupController.current?.abort();
     setSongKey(null);
     setKeyError("");
+    setManualSearchAllowed(false);
     setKeyLoading(false);
     const searchUrl = new URL("https://www.youtube.com/results");
     searchUrl.searchParams.set("search_query", `${trimmedQuery} karaoke`);
@@ -328,6 +345,25 @@ export default function Home() {
                 <p className="key-message" role="status">
                   {keyError}
                 </p>
+              )}
+              {manualSearchAllowed && videoId && (
+                <form
+                  className="manual-song-search"
+                  onSubmit={handleManualSongSearch}
+                >
+                  <label htmlFor="manual-song-title">
+                    Saisissez le titre et l’artiste :
+                  </label>
+                  <input
+                    id="manual-song-title"
+                    onChange={(event) => setManualTitle(event.target.value)}
+                    placeholder="Ex. Adele — Someone Like You"
+                    value={manualTitle}
+                  />
+                  <button disabled={!manualTitle.trim() || keyLoading} type="submit">
+                    {keyLoading ? "Recherche…" : "Rechercher le morceau"}
+                  </button>
+                </form>
               )}
 
               <button

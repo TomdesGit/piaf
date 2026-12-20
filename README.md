@@ -22,9 +22,11 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Soundcharts
 
-The karaoke player reads the public YouTube video title, searches for a matching
+The karaoke player reads the public YouTube video title (or accepts a manual
+title and artist when YouTube does not provide it), searches for a matching
 Soundcharts track, then displays its musical key and tempo. Soundcharts
-credentials are only used by the server.
+credentials are only used by the server. Videos with embedding disabled by
+their owner cannot play inside the app.
 
 Create an API client in the Soundcharts console and configure these environment
 variables locally in `.env.local` and in Vercel Project Settings → Environment
