@@ -20,6 +20,25 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Soundcharts
+
+The karaoke player reads the public YouTube video title, searches for a matching
+Soundcharts track, then displays its musical key and tempo. Soundcharts
+credentials are only used by the server.
+
+Create an API client in the Soundcharts console and configure these environment
+variables locally in `.env.local` and in Vercel Project Settings → Environment
+Variables:
+
+```text
+SOUNDCHARTS_CLIENT_ID=
+SOUNDCHARTS_CLIENT_SECRET=
+SOUNDCHARTS_TEAM_ID=
+```
+
+`SOUNDCHARTS_TEAM_ID` is optional. Keep the client secret private and redeploy
+after adding credentials in Vercel.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

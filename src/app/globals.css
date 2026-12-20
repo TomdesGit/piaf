@@ -436,6 +436,18 @@ h1 span {
   letter-spacing: 0;
 }
 
+.matched-artist,
+.key-message {
+  margin: 8px 0 0;
+  color: #777d71;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.key-message {
+  color: #9a5c43;
+}
+
 .mic-button {
   width: 100%;
   min-height: 42px;

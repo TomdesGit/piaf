@@ -22,6 +22,15 @@ function getYoutubeVideoId(value: string) {
   return null;
 }
 
+type SongKeyData = {
+  videoTitle: string;
+  songTitle: string;
+  artist: string;
+  key: string;
+  mode: "major" | "minor";
+  tempo: number | null;
+};
+
 export default function Home() {
   const [query, setQuery] = useState("");
   const [videoId, setVideoId] = useState<string | null>(null);
@@ -29,7 +38,11 @@ export default function Home() {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [micMessage, setMicMessage] = useState("");
   const [micLevel, setMicLevel] = useState(0);
+  const [songKey, setSongKey] = useState<SongKeyData | null>(null);
+  const [keyLoading, setKeyLoading] = useState(false);
+  const [keyError, setKeyError] = useState("");
   const videoRef = useRef<HTMLDivElement>(null);
+  const keyLookupController = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!stream) return;
@@ -68,6 +81,50 @@ export default function Home() {
     [stream],
   );
 
+  useEffect(
+    () => () => keyLookupController.current?.abort(),
+    [],
+  );
+
+  async function lookupSongKey(id: string) {
+    keyLookupController.current?.abort();
+    const controller = new AbortController();
+    keyLookupController.current = controller;
+    setSongKey(null);
+    setKeyError("");
+    setKeyLoading(true);
+
+    try {
+      const response = await fetch(
+        `/api/soundcharts/key?videoId=${encodeURIComponent(id)}`,
+        { signal: controller.signal },
+      );
+      const data = (await response.json()) as
+        | SongKeyData
+        | { error?: string };
+      if (!response.ok) {
+        throw new Error(
+          "error" in data && data.error
+            ? data.error
+            : "Impossible de détecter la tonalité.",
+        );
+      }
+
+      setSongKey(data as SongKeyData);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setKeyError(
+        error instanceof Error
+          ? error.message
+          : "Impossible de détecter la tonalité.",
+      );
+    } finally {
+      if (keyLookupController.current === controller) {
+        setKeyLoading(false);
+      }
+    }
+  }
+
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedQuery = query.trim();
@@ -77,6 +134,7 @@ export default function Home() {
     setVideoId(matchedVideoId);
 
     if (matchedVideoId) {
+      void lookupSongKey(matchedVideoId);
       setSearchMessage("Vidéo prête. Autorisez le micro pour commencer.");
       requestAnimationFrame(() =>
         videoRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
@@ -84,6 +142,10 @@ export default function Home() {
       return;
     }
 
+    keyLookupController.current?.abort();
+    setSongKey(null);
+    setKeyError("");
+    setKeyLoading(false);
     const searchUrl = new URL("https://www.youtube.com/results");
     searchUrl.searchParams.set("search_query", `${trimmedQuery} karaoke`);
     window.open(searchUrl.toString(), "_blank", "noopener,noreferrer");
@@ -243,10 +305,30 @@ export default function Home() {
                 </div>
                 <div>
                   <span className="muted-label">TONALITÉ DU MORCEAU</span>
-                  <strong className="pitch-value">À détecter</strong>
-                  <span className="integration-label">GetSongBPM · API à connecter</span>
+                  <strong className="pitch-value">
+                    {keyLoading
+                      ? "Recherche…"
+                      : songKey
+                        ? `${songKey.key} ${songKey.mode === "major" ? "majeur" : "mineur"}`
+                        : keyError
+                          ? "Indisponible"
+                          : "À détecter"}
+                  </strong>
+                  <span className="integration-label">
+                    {songKey
+                      ? `${songKey.songTitle}${songKey.tempo ? ` · ${Math.round(songKey.tempo)} BPM` : ""}`
+                      : "Analyse Soundcharts"}
+                  </span>
                 </div>
               </div>
+              {songKey?.artist && (
+                <p className="matched-artist">{songKey.artist}</p>
+              )}
+              {keyError && (
+                <p className="key-message" role="status">
+                  {keyError}
+                </p>
+              )}
 
               <button
                 className={`mic-button${stream ? " is-active" : ""}`}
@@ -279,8 +361,8 @@ export default function Home() {
                 <span className="status-soon">API à connecter</span>
               </div>
               <p className="integration-footnote">
-                Le micro est capté sur cet appareil. GetSongBPM et les services de
-                correction seront branchés dans une prochaine étape.
+                Le micro est capté sur cet appareil. La tonalité provient de la
+                fiche du morceau correspondant chez Soundcharts.
               </p>
             </aside>
           </div>
@@ -291,9 +373,9 @@ export default function Home() {
         <span>FAIT POUR CHANTER, PAS POUR FORCER.</span>
         <span>Prototype · Le micro reste sur votre appareil</span>
         <span>
-          Données de tonalité fournies par{" "}
-          <a href="https://getsongbpm.com/" target="_blank" rel="noreferrer">
-            GetSongBPM
+          Données musicales fournies par{" "}
+          <a href="https://soundcharts.com/" target="_blank" rel="noreferrer">
+            Soundcharts
           </a>
         </span>
       </footer>
