@@ -20,7 +20,33 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
-## Soundcharts
+## Correction vocale
+
+Le micro est analysé localement par Pitchy. Signalsmith Stretch (WASM et
+AudioWorklet) transpose la voix vers la note la plus proche de la gamme
+majeure ou mineure naturelle fournie par Soundcharts, avec conservation des
+formants. Cette correction de gamme ne reconstitue pas la mélodie du morceau.
+
+Dans le studio, activez le micro : la voix est automatiquement diffusée sur la
+sortie audio par défaut du navigateur, comme la vidéo YouTube. Le contrôle
+« Diffuser ma voix sur la sortie audio » permet de couper uniquement la voix.
+L’annulation d’écho est demandée au navigateur pour la capture du micro.
+Réglez l’intensité de 0 à 100 % et utilisez
+« Corriger ma voix » pour comparer. Sans tonalité disponible, le retour reste
+sans transposition. Les sons faibles ou sans hauteur fiable ne sont pas corrigés.
+
+Utilisez HTTPS ou localhost avec un navigateur compatible AudioWorklet. La
+latence affichée concerne le moteur ; le micro, le navigateur et la sortie audio
+ajoutent leur propre délai.
+
+`predev` et `prebuild` copient le module Signalsmith installé dans `public/audio/`
+pour charger le worklet original sans transformation par le bundler. Aucun
+service externe ne reçoit le signal du micro.
+
+`npm test` vérifie les gammes et la correction d’un signal synthétique avec
+Pitchy et le véritable moteur WASM Signalsmith Stretch.
+
+## Configuration Soundcharts
 
 The karaoke player reads the public YouTube video title (or accepts a manual
 title and artist when YouTube does not provide it), searches for a matching

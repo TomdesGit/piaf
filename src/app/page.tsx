@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useVocalCorrection } from "@/lib/audio/use-vocal-correction";
 
 function getYoutubeVideoId(value: string) {
   try {
@@ -35,9 +36,6 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [videoId, setVideoId] = useState<string | null>(null);
   const [searchMessage, setSearchMessage] = useState("");
-  const [stream, setStream] = useState<MediaStream | null>(null);
-  const [micMessage, setMicMessage] = useState("");
-  const [micLevel, setMicLevel] = useState(0);
   const [songKey, setSongKey] = useState<SongKeyData | null>(null);
   const [keyLoading, setKeyLoading] = useState(false);
   const [keyError, setKeyError] = useState("");
@@ -46,42 +44,7 @@ export default function Home() {
   const videoRef = useRef<HTMLDivElement>(null);
   const keyLookupController = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    if (!stream) return;
-
-    const audioContext = new AudioContext();
-    const analyser = audioContext.createAnalyser();
-    analyser.fftSize = 256;
-    const source = audioContext.createMediaStreamSource(stream);
-    source.connect(analyser);
-    const samples = new Uint8Array(analyser.frequencyBinCount);
-    let frameId = 0;
-
-    const updateLevel = () => {
-      analyser.getByteTimeDomainData(samples);
-      const volume =
-        samples.reduce((sum, sample) => sum + (sample - 128) ** 2, 0) /
-        samples.length;
-      setMicLevel(Math.min(100, Math.round(Math.sqrt(volume) * 2.2)));
-      frameId = requestAnimationFrame(updateLevel);
-    };
-
-    updateLevel();
-
-    return () => {
-      cancelAnimationFrame(frameId);
-      source.disconnect();
-      analyser.disconnect();
-      void audioContext.close();
-    };
-  }, [stream]);
-
-  useEffect(
-    () => () => {
-      stream?.getTracks().forEach((track) => track.stop());
-    },
-    [stream],
-  );
+  const voice = useVocalCorrection(songKey);
 
   useEffect(
     () => () => keyLookupController.current?.abort(),
@@ -147,6 +110,7 @@ export default function Home() {
     if (!trimmedQuery) return;
 
     const matchedVideoId = getYoutubeVideoId(trimmedQuery);
+    if (!matchedVideoId) voice.stop();
     setVideoId(matchedVideoId);
 
     if (matchedVideoId) {
@@ -169,36 +133,6 @@ export default function Home() {
     setSearchMessage(
       "Choisissez une vidéo sur YouTube, puis collez son lien ici pour l’intégrer.",
     );
-  }
-
-  async function toggleMicrophone() {
-    if (stream) {
-      stream.getTracks().forEach((track) => track.stop());
-      setStream(null);
-      setMicLevel(0);
-      setMicMessage("");
-      return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setMicMessage("L’accès au micro nécessite un navigateur compatible et HTTPS.");
-      return;
-    }
-
-    try {
-      const microphoneStream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-      });
-      setStream(microphoneStream);
-      setMicMessage("Micro actif — le signal est capté localement.");
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "NotAllowedError") {
-        setMicMessage("Accès au micro refusé. Autorisez-le dans les réglages du navigateur.");
-        return;
-      }
-
-      setMicMessage("Impossible d’accéder au micro. Vérifiez qu’il est connecté.");
-    }
   }
 
   return (
@@ -367,26 +301,27 @@ export default function Home() {
               )}
 
               <button
-                className={`mic-button${stream ? " is-active" : ""}`}
-                onClick={toggleMicrophone}
+                className={`mic-button${voice.active ? " is-active" : ""}`}
+                onClick={voice.toggleMicrophone}
+                disabled={voice.starting}
                 type="button"
               >
                 <span className="mic-button-icon" aria-hidden="true">
-                  {stream ? "■" : "●"}
+                  {voice.active ? "■" : "●"}
                 </span>
-                {stream ? "Arrêter le micro" : "Activer mon micro"}
+                {voice.starting ? "Préparation audio…" : voice.active ? "Arrêter le micro" : "Activer mon micro"}
               </button>
 
-              {micMessage && (
+              {voice.message && (
                 <p className="mic-message" role="status">
-                  {micMessage}
+                  {voice.message}
                 </p>
               )}
 
-              <div className="level-meter" aria-label={`Niveau du micro : ${micLevel} %`}>
+              <div className="level-meter" aria-label={`Niveau du micro : ${voice.level} %`}>
                 {Array.from({ length: 20 }, (_, index) => (
                   <span
-                    className={index < Math.round(micLevel / 5) ? "lit" : ""}
+                    className={index < Math.round(voice.level / 5) ? "lit" : ""}
                     key={index}
                   />
                 ))}
@@ -394,11 +329,30 @@ export default function Home() {
               <div className="correction-status">
                 <span className="status-dot" />
                 <span>Correction vocale</span>
-                <span className="status-soon">API à connecter</span>
+                <span className="status-soon">{!songKey ? "En attente de tonalité" : !voice.active ? "Micro inactif" : voice.enabled ? "Active" : "Désactivée"}</span>
+              </div>
+              <div className="vocal-controls">
+                <div className="note-readout" aria-live="off">
+                  <span>Note chantée <strong>{voice.detected}</strong></span>
+                  <span aria-hidden="true">→</span>
+                  <span>Note cible <strong>{voice.target}</strong></span>
+                </div>
+                <label className="vocal-toggle">
+                  <input type="checkbox" checked={voice.enabled} onChange={(event) => voice.setEnabled(event.target.checked)} />
+                  Corriger ma voix
+                </label>
+                <label htmlFor="correction-strength">Intensité de correction : {voice.strength} %</label>
+                <input id="correction-strength" type="range" min="0" max="100" step="1" value={voice.strength} onChange={(event) => voice.setStrength(Number(event.target.value))} />
+                <label className="vocal-toggle">
+                  <input type="checkbox" checked={voice.monitor} disabled={!voice.active} onChange={(event) => voice.setMonitor(event.target.checked)} />
+                  Diffuser ma voix sur la sortie audio
+                </label>
+                {voice.latency !== null && <span>Délai du traitement : {voice.latency} ms, hors micro et sortie audio.</span>}
               </div>
               <p className="integration-footnote">
-                Le micro est capté sur cet appareil. La tonalité provient de la
-                fiche du morceau correspondant chez Soundcharts.
+                Pitchy détecte la note chantée ; Signalsmith Stretch corrige la voix
+                vers la gamme du morceau Soundcharts. Le son reste sur cet appareil.
+                La gamme ne garantit pas la mélodie exacte du morceau.
               </p>
             </aside>
           </div>

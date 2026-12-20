@@ -564,6 +564,51 @@ h1 span {
   line-height: 1.55;
 }
 
+.vocal-controls {
+  display: grid;
+  gap: 12px;
+  margin-top: 15px;
+  color: #62685b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.note-readout {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f5f8ef;
+}
+
+.note-readout strong {
+  display: block;
+  color: #23340c;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vocal-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vocal-controls input {
+  accent-color: #6a9732;
+}
+
+.vocal-controls input[type="range"] {
+  width: 100%;
+}
+
+.mic-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 .footer {
   display: flex;
   min-height: 50px;

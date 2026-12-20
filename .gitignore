@@ -39,3 +39,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+# Generated from the installed Signalsmith Stretch package.
+/public/audio/signalsmith-stretch.mjs
