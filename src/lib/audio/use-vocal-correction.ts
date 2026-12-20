@@ -42,6 +42,8 @@ export function useVocalCorrection(key: MusicalKey | null) {
   const [strength, setStrength] = useState(80);
   const [monitor, setMonitor] = useState(true);
   const [enabled, setEnabled] = useState(true);
+  const [echoCancellation, setEchoCancellation] = useState(false);
+  const [captureInfo, setCaptureInfo] = useState<{ microphone: string; echoCancellation: boolean | null } | null>(null);
   const [latency, setLatency] = useState<number | null>(null);
   const [deviceLatency, setDeviceLatency] = useState<{ input: number | null; base: number; output: number | null } | null>(null);
   const sessionRef = useRef<Session | null>(null);
@@ -77,6 +79,7 @@ export function useVocalCorrection(key: MusicalKey | null) {
     setMonitor(true);
     setLatency(null);
     setDeviceLatency(null);
+    setCaptureInfo(null);
   }
 
   async function toggleMicrophone() {
@@ -102,7 +105,7 @@ export function useVocalCorrection(key: MusicalKey | null) {
       await context.resume();
       if (sessionRef.current !== session) return;
       const audioConstraints: MediaTrackConstraints & { latency: { ideal: number } } = {
-        channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false,
+        channelCount: 1, echoCancellation, noiseSuppression: false, autoGainControl: false,
         latency: { ideal: 0.01 },
         sampleRate: { ideal: context.sampleRate },
       };
@@ -134,7 +137,12 @@ export function useVocalCorrection(key: MusicalKey | null) {
       const processingLatency = await stretch.latency();
       if (sessionRef.current !== session) return;
       setLatency(Math.round(processingLatency * 1000));
-      const captureSettings = stream.getAudioTracks()[0].getSettings() as MediaTrackSettings & { latency?: number };
+      const captureTrack = stream.getAudioTracks()[0];
+      const captureSettings = captureTrack.getSettings() as MediaTrackSettings & { latency?: number };
+      setCaptureInfo({
+        microphone: captureTrack.label || "Microphone du navigateur",
+        echoCancellation: typeof captureSettings.echoCancellation === "boolean" ? captureSettings.echoCancellation : null,
+      });
       setDeviceLatency({
         input: captureSettings.latency === undefined ? null : Math.round(captureSettings.latency * 1000),
         base: Math.round(context.baseLatency * 1000),
@@ -218,5 +226,5 @@ export function useVocalCorrection(key: MusicalKey | null) {
     }
   }
 
-  return { active, starting, message, level, detected, target, pitchDetails, strength, setStrength, monitor, setMonitor, enabled, setEnabled, latency, deviceLatency, toggleMicrophone, stop };
+  return { active, starting, message, level, detected, target, pitchDetails, strength, setStrength, monitor, setMonitor, enabled, setEnabled, echoCancellation, setEchoCancellation, captureInfo, latency, deviceLatency, toggleMicrophone, stop };
 }

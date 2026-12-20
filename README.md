@@ -30,7 +30,11 @@ formants. Cette correction de gamme ne reconstitue pas la mélodie du morceau.
 Dans le studio, activez le micro : la voix est automatiquement diffusée sur la
 sortie audio par défaut du navigateur, comme la vidéo YouTube. Le contrôle
 « Diffuser ma voix sur la sortie audio » permet de couper uniquement la voix.
-L’annulation d’écho est demandée au navigateur pour la capture du micro.
+L’annulation d’écho est désactivée par défaut pour tester la capture sans ce
+traitement. Le contrôle « Annulation d’écho » permet de la demander avant
+le démarrage du micro si les haut-parleurs provoquent un écho ou un sifflement.
+Le micro utilisé et l’état d’annulation d’écho signalé par le navigateur sont
+affichés pendant la session. Ce réglage ne garantit pas une latence totale donnée.
 Réglez l’intensité de 0 à 100 % et utilisez
 « Corriger ma voix » pour comparer. Sans tonalité disponible, le retour reste
 sans transposition. Les sons faibles ou sans hauteur fiable ne sont pas corrigés.

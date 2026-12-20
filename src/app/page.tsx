@@ -365,6 +365,29 @@ export default function Home() {
                   <input type="checkbox" checked={voice.monitor} disabled={!voice.active} onChange={(event) => voice.setMonitor(event.target.checked)} />
                   Diffuser ma voix sur la sortie audio
                 </label>
+                <label className="vocal-toggle">
+                  <input
+                    type="checkbox"
+                    checked={voice.echoCancellation}
+                    disabled={voice.active || voice.starting}
+                    onChange={(event) => voice.setEchoCancellation(event.target.checked)}
+                    aria-describedby="echo-help"
+                  />
+                  Annulation d’écho
+                </label>
+                <p id="echo-help" className="pitch-explanation">
+                  Désactivée par défaut pour tester une capture sans ce traitement.
+                  Si les haut-parleurs provoquent une répétition ou un sifflement, activez-la.
+                  Arrêtez le micro pour modifier ce réglage.
+                </p>
+                {voice.captureInfo && (
+                  <span>
+                    Micro utilisé : {voice.captureInfo.microphone}.
+                    {" "}Annulation d’écho signalée par le navigateur : {voice.captureInfo.echoCancellation === null
+                      ? "non communiquée"
+                      : voice.captureInfo.echoCancellation ? "activée" : "désactivée"}.
+                  </span>
+                )}
                 {voice.latency !== null && (
                   <span>
                     {voice.enabled && songKey && voice.strength > 0
