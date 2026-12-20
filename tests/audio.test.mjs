@@ -14,6 +14,13 @@ test("scale targeting handles major/minor, octave boundaries and invalid keys", 
   assert.equal(nearestScaleNote(59.9, { key: "C", mode: "major" }), 60);
   assert.equal(nearestScaleNote(60, { key: "invalid", mode: "major" }), null);
   assert.equal(noteName(69), "A4");
+  // The same displayed name can still need a fine pitch correction.
+  const detunedB2 = 47 - 0.3;
+  const bTarget = nearestScaleNote(detunedB2, { key: "B", mode: "major" });
+  assert.equal(noteName(detunedB2), "B2");
+  assert.equal(noteName(bTarget), "B2");
+  assert.ok(Math.abs((bTarget - detunedB2) * 100 - 30) < 1e-8);
+  assert.equal(noteName(nearestScaleNote(60.2, { key: "B", mode: "major" })), "C♯4");
   for (const root of ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]) {
     for (const mode of ["major", "minor"]) {
       for (let midi = 36; midi < 96; midi += 0.25) {
@@ -40,7 +47,8 @@ test("real Signalsmith WASM transposes a Pitchy-detected tone onto the target no
     await initialized;
     let messageId = 0;
     const send = (method, ...args) => processor.port.onmessage({ data: [messageId++, method, ...args] });
-    send("configure", { blockMs: 40, intervalMs: 10 });
+    send("configure", { blockMs: 20, intervalMs: 5 });
+    assert.ok(Math.abs(processor.inputLatencySeconds + processor.outputLatencySeconds - 0.02) < 0.001);
     const inputFrequency = 432;
     const samples = Float32Array.from({ length: 2048 }, (_, i) => 0.2 * Math.sin(2 * Math.PI * inputFrequency * i / sampleRate));
     const detector = PitchDetector.forFloat32Array(2048);

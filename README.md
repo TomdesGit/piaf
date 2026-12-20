@@ -35,9 +35,12 @@ Réglez l’intensité de 0 à 100 % et utilisez
 « Corriger ma voix » pour comparer. Sans tonalité disponible, le retour reste
 sans transposition. Les sons faibles ou sans hauteur fiable ne sont pas corrigés.
 
-Utilisez HTTPS ou localhost avec un navigateur compatible AudioWorklet. La
-latence affichée concerne le moteur ; le micro, le navigateur et la sortie audio
-ajoutent leur propre délai.
+Utilisez HTTPS ou localhost avec un navigateur compatible AudioWorklet.
+Le moteur utilise des blocs de 20 ms et la détection est recalculée toutes les
+10 ms. Les délais affichés distinguent le moteur, l’entrée et la sortie lorsque
+le navigateur les communique ; ils ne mesurent pas le délai total réel.
+Décocher « Corriger ma voix » contourne le moteur pour comparer avec la voix
+directe. Le micro, le navigateur et la sortie audio ajoutent leur propre délai.
 
 `predev` et `prebuild` copient le module Signalsmith installé dans `public/audio/`
 pour charger le worklet original sans transformation par le bundler. Aucun

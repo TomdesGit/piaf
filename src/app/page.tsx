@@ -333,10 +333,28 @@ export default function Home() {
               </div>
               <div className="vocal-controls">
                 <div className="note-readout" aria-live="off">
-                  <span>Note chantée <strong>{voice.detected}</strong></span>
+                  <span>
+                    Note chantée <strong>{voice.detected}</strong>
+                    {voice.pitchDetails && (
+                      <small>
+                        {voice.pitchDetails.frequency.toFixed(1)} Hz · {Math.round(voice.pitchDetails.cents) > 0 ? "+" : ""}{Math.round(voice.pitchDetails.cents)} cents
+                      </small>
+                    )}
+                  </span>
                   <span aria-hidden="true">→</span>
-                  <span>Note cible <strong>{voice.target}</strong></span>
+                  <span>
+                    Note cible <strong>{voice.target}</strong>
+                    {voice.pitchDetails?.targetFrequency != null && (
+                      <small>{voice.pitchDetails.targetFrequency.toFixed(1)} Hz</small>
+                    )}
+                  </span>
                 </div>
+                <p className="pitch-explanation">
+                  {voice.pitchDetails && (
+                    <span>Correction : {Math.round(voice.pitchDetails.correctionCents) > 0 ? "+" : ""}{Math.round(voice.pitchDetails.correctionCents)} cents. </span>
+                  )}
+                  Une même note peut être chantée trop haut ou trop bas : 100 cents correspondent à un demi-ton.
+                </p>
                 <label className="vocal-toggle">
                   <input type="checkbox" checked={voice.enabled} onChange={(event) => voice.setEnabled(event.target.checked)} />
                   Corriger ma voix
@@ -347,7 +365,20 @@ export default function Home() {
                   <input type="checkbox" checked={voice.monitor} disabled={!voice.active} onChange={(event) => voice.setMonitor(event.target.checked)} />
                   Diffuser ma voix sur la sortie audio
                 </label>
-                {voice.latency !== null && <span>Délai du traitement : {voice.latency} ms, hors micro et sortie audio.</span>}
+                {voice.latency !== null && (
+                  <span>
+                    {voice.enabled && songKey && voice.strength > 0
+                      ? `Correction : ${voice.latency} ms.`
+                      : "Voix directe, sans délai du moteur de correction."}
+                    {voice.deviceLatency && (
+                      <> Entrée : {voice.deviceLatency.input === null ? "non communiquée" : `${voice.deviceLatency.input} ms`}.
+                        {" "}Tampon audio : {voice.deviceLatency.base} ms.
+                        {" "}Sortie estimée : {voice.deviceLatency.output === null ? "non communiquée" : `${voice.deviceLatency.output} ms`}.
+                      </>
+                    )}
+                    {" "}Ces valeurs ne constituent pas une mesure du délai total.
+                  </span>
+                )}
               </div>
               <p className="integration-footnote">
                 Pitchy détecte la note chantée ; Signalsmith Stretch corrige la voix
